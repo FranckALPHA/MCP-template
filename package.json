@@ -1,7 +1,7 @@
 {
-  "name": "server-mcp-e-commerce",
+  "name": "server-mcp-custom",
   "version": "0.0.0",
-  "description": "Server MCP e-commerce",
+  "description": "Serveur MCP personnalisable pour e-commerce",
   "type": "module",
   "main": "index.js",
   "scripts": {

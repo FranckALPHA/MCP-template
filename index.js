@@ -2,195 +2,115 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-const NWS_API_BASE = "https://api.weather.gov";
-const USER_AGENT = "weather-app/1.0";
-
-// Create server instance
+// Crée une instance de serveur MCP personnalisable
 const server = new McpServer({
-  name: "weather",
+  name: "custom-server",  // À personnaliser : nom de ton serveur
   version: "1.0.0",
   capabilities: {
-    resources: {},
-    tools: {},
+    resources: {},  // À étendre si besoin de ressources
+    tools: {},      // À étendre avec tes outils
   },
 });
 
-// Helper function for making NWS API requests
-async function makeNWSRequest(url) {
-  const headers = {
-    "User-Agent": USER_AGENT,
-    Accept: "application/geo+json",
-  };
-
-  try {
-    const response = await fetch(url, { headers });
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-    return await response.json();
-  } catch (error) {
-    console.error("Error making NWS request:", error);
-    return null;
-  }
-}
-
-// Format alert data
-function formatAlert(feature) {
-  const props = feature.properties;
-  return [
-    `Event: ${props.event || "Unknown"}`,
-    `Area: ${props.areaDesc || "Unknown"}`,
-    `Severity: ${props.severity || "Unknown"}`,
-    `Status: ${props.status || "Unknown"}`,
-    `Headline: ${props.headline || "No headline"}`,
-    "---",
-  ].join("\n");
-}
-
-// Register weather tools
+/**
+ * Fonction d'exemple pour un outil personnalisé.
+ * Ici, un outil simple de calculatrice.
+ * Tu peux remplacer ou ajouter d'autres outils selon tes besoins.
+ */
 server.tool(
-  "get_alerts",
-  "Get weather alerts for a state",
+  "calculate",
+  "Effectue un calcul mathématique simple",
   {
-    state: z.string().length(2).describe("Two-letter state code (e.g. CA, NY)"),
+    operation: z.enum(["add", "subtract", "multiply", "divide"]).describe("Type d'opération"),
+    a: z.number().describe("Premier nombre"),
+    b: z.number().describe("Deuxième nombre"),
   },
-  async ({ state }) => {
-    const stateCode = state.toUpperCase();
-    const alertsUrl = `${NWS_API_BASE}/alerts?area=${stateCode}`;
-    const alertsData = await makeNWSRequest(alertsUrl);
-
-    if (!alertsData) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: "Failed to retrieve alerts data",
-          },
-        ],
-      };
+  async ({ operation, a, b }) => {
+    let result;
+    switch (operation) {
+      case "add":
+        result = a + b;
+        break;
+      case "subtract":
+        result = a - b;
+        break;
+      case "multiply":
+        result = a * b;
+        break;
+      case "divide":
+        if (b === 0) {
+          return {
+            content: [
+              {
+                type: "text",
+                text: "Erreur : Division par zéro",
+              },
+            ],
+          };
+        }
+        result = a / b;
+        break;
+      default:
+        return {
+          content: [
+            {
+              type: "text",
+              text: "Opération non reconnue",
+            },
+          ],
+        };
     }
-
-    const features = alertsData.features || [];
-    if (features.length === 0) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `No active alerts for ${stateCode}`,
-          },
-        ],
-      };
-    }
-
-    const formattedAlerts = features.map(formatAlert);
-    const alertsText = `Active alerts for ${stateCode}:\n\n${formattedAlerts.join("\n")}`;
 
     return {
       content: [
         {
           type: "text",
-          text: alertsText,
+          text: `Résultat de ${operation} : ${result}`,
         },
       ],
     };
   },
 );
 
+/**
+ * Autre outil d'exemple : Recherche simple.
+ * Tu peux le modifier pour intégrer une API réelle ou une logique métier.
+ */
 server.tool(
-  "get_forecast",
-  "Get weather forecast for a location",
+  "search_info",
+  "Recherche d'informations basiques",
   {
-    latitude: z.number().min(-90).max(90).describe("Latitude of the location"),
-    longitude: z
-      .number()
-      .min(-180)
-      .max(180)
-      .describe("Longitude of the location"),
+    query: z.string().describe("Terme de recherche"),
   },
-  async ({ latitude, longitude }) => {
-    // Get grid point data
-    const pointsUrl = `${NWS_API_BASE}/points/${latitude.toFixed(4)},${longitude.toFixed(4)}`;
-    const pointsData = await makeNWSRequest(pointsUrl);
-
-    if (!pointsData) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Failed to retrieve grid point data for coordinates: ${latitude}, ${longitude}. This location may not be supported by the NWS API (only US locations are supported).`,
-          },
-        ],
-      };
-    }
-
-    const forecastUrl = pointsData.properties?.forecast;
-    if (!forecastUrl) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: "Failed to get forecast URL from grid point data",
-          },
-        ],
-      };
-    }
-
-    // Get forecast data
-    const forecastData = await makeNWSRequest(forecastUrl);
-    if (!forecastData) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: "Failed to retrieve forecast data",
-          },
-        ],
-      };
-    }
-
-    const periods = forecastData.properties?.periods || [];
-    if (periods.length === 0) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: "No forecast periods available",
-          },
-        ],
-      };
-    }
-
-    // Format forecast periods
-    const formattedForecast = periods.map((period) =>
-      [
-        `${period.name || "Unknown"}:`,
-        `Temperature: ${period.temperature || "Unknown"}°${period.temperatureUnit || "F"}`,
-        `Wind: ${period.windSpeed || "Unknown"} ${period.windDirection || ""}`,
-        `${period.shortForecast || "No forecast available"}`,
-        "---",
-      ].join("\n"),
-    );
-
-    const forecastText = `Forecast for ${latitude}, ${longitude}:\n\n${formattedForecast.join("\n")}`;
+  async ({ query }) => {
+    // Ici, une simulation simple. Remplace par une vraie logique (ex. : appel API).
+    const mockResults = [
+      `Résultat fictif 1 pour "${query}"`,
+      `Résultat fictif 2 pour "${query}"`,
+    ];
 
     return {
       content: [
         {
           type: "text",
-          text: forecastText,
+          text: `Résultats pour "${query}" : \n- ${mockResults.join("\n- ")}`,
         },
       ],
     };
   },
 );
 
+/**
+ * Fonction principale pour démarrer le serveur.
+ * Ne modifie pas cette partie sauf si tu changes le transport.
+ */
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error("Weather MCP Server running on stdio");
+  console.error("Serveur MCP personnalisable démarré sur stdio");
 }
 
 main().catch((error) => {
-  console.error("Fatal error in main():", error);
+  console.error("Erreur fatale :", error);
   process.exit(1);
 });
