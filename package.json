@@ -1,0 +1,17 @@
+{
+  "name": "server-mcp-e-commerce",
+  "version": "0.0.0",
+  "description": "Server MCP e-commerce",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "keywords": [],
+  "author": "Franck alpha",
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.20.0",
+    "zod": "^3.25.76"
+  }
+}
